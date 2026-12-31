@@ -19,7 +19,7 @@ OPTIONS:
     restore-dependencies
     clear
     reset-login ?[--user-directory <path>]
-    make-cert --out <folder>
+    make-cert --out <folder> ?[--host <host>]...
 ```
 
 ## How To Use?
@@ -155,7 +155,9 @@ In the GUI, installations, updates, or snapshot restorations are scheduled to ex
 * Asks for a new reset token twice, without showing it, and writes `login_reset_token` to `config.ini`. The password itself is then set in the browser.
 * Turns the login on with `login_session = always`. A `login_session` that is `always` or `non-loopback` already stays as it is.
 * `--user-directory` is the user directory of a ComfyUI that was started with `--user-directory` or `--base-directory`.
+* Writes nothing while `allowed_comfy_accounts.list` exists beside `config.ini`, because the password is not used then.
 
-`make-cert --out <folder>`
+`make-cert --out <folder> ?[--host <host>]...`
 
 * Makes a self-signed certificate, `key.pem` and `cert.pem`, for the `--tls-keyfile` and `--tls-certfile` of ComfyUI. The login works only over HTTPS. Files that are there already are not replaced.
+* The certificate names `localhost`, the name of the computer, `127.0.0.1` and `::1`. `--host` adds a name or an IP address at which browsers open ComfyUI, and can be given more than once. The login with a Comfy account works only at an address that the certificate names.

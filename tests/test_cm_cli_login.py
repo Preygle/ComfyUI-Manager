@@ -9,8 +9,10 @@ import pytest
 from cryptography import x509
 
 import warm_python
+from login_testutil import certificate as self_signed
 from manager_test_utils import GLOB_DIR
 
+make_cert = self_signed.make_cert
 CM_CLI = GLOB_DIR.parent / 'cm-cli.py'
 TOKEN = 'a-token-of-mine'
 
@@ -187,6 +189,31 @@ def test_a_file_that_is_there_is_not_replaced(cm_cli, ini, tmp_path, name):
     assert code == 1
     assert {path.name: path.read_text() for path in tmp_path.glob('*.pem')} == {name: 'mine'}
     assert 'Nothing was changed.' in said[-1]
+
+
+def test_the_certificate_names_the_hosts_that_are_given_besides_its_own(cm_cli, ini, tmp_path):
+    hosts = [argument for host in ('192.168.1.10', 'Studio.example.com', 'fd00::a') for argument in ('--host', host)]
+    assert cm_cli('make-cert', '--out', str(tmp_path / 'pem'), *hosts)[0] == 0
+
+    names = x509.load_pem_x509_certificate((tmp_path / 'pem/cert.pem').read_bytes()).extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    assert {'localhost', 'studio.example.com'} <= set(names.get_values_for_type(x509.DNSName))
+    assert sorted(map(str, names.get_values_for_type(x509.IPAddress))) == ['127.0.0.1', '192.168.1.10', '::1', 'fd00::a']
+
+
+@pytest.mark.parametrize('host', ['https://192.168.1.10', '192.168.1.10:8188', 'studio:8188', '[::1]', 'my pc', '*.example.com', 'caf\u00e9', '', 'studio..lan', '256.1.1.1'])
+def test_a_host_that_no_browser_opens_makes_no_certificate(tmp_path, host):
+    with pytest.raises(ValueError, match='is neither an IP address nor a name of'):
+        make_cert(str(tmp_path / 'new'), ['studio', host])
+
+    assert not (tmp_path / 'new').exists()
+
+
+def test_the_terminal_says_which_host_is_wrong(cm_cli, ini, tmp_path):
+    code, _ = cm_cli('make-cert', '--out', str(tmp_path / 'new'), '--host', 'studio:8188')
+
+    assert code == 1
+    assert "The certificate was not made, because of --host: 'studio:8188' is neither an IP address nor a name of " in ' '.join(cm_cli.printed.split())
+    assert not (tmp_path / 'new').exists()
 
 
 def test_without_cryptography_make_cert_says_what_to_install(cm_cli, ini, tmp_path):

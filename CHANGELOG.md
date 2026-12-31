@@ -40,6 +40,39 @@ effect with a restart, so the Manager asks for the password again after it.
 `cm-cli.py make-cert` makes a self-signed certificate. It uses `cryptography`,
 which is a requirement of the Manager now.
 
+### The login can be by Comfy account
+
+A file `allowed_comfy_accounts.list` beside `config.ini` turns this on and
+names the accounts, one e-mail address on a line. A person who is signed in to
+ComfyUI with one of them opens the Manager without another sign-in, and who is
+signed out gets the sign-in dialog of ComfyUI. This needs a ComfyUI frontend
+with `requestInstanceToken`. With an older frontend the Manager says that it is
+too old. Without the file nothing changes.
+
+While the file exists the password is not used, `cm-cli.py reset-login` writes
+no token, and the login cannot be disabled: with `login_session = disable`, or
+without the line, the Manager is off. It is off as well while the file cannot
+be read. The file is read when ComfyUI starts. The login works only at an
+address that the certificate of ComfyUI names, with the port that ComfyUI
+listens on, and not with `network_mode = offline`.
+
+A session ends for one account when that person signs out in ComfyUI, and for
+everybody when ComfyUI restarts. After a restart the Manager confirms the
+account again by itself, and a person who is signed in sees no dialog.
+
+`cm-cli.py make-cert --host <host>` puts another name or IP address into the
+certificate. This login needs that where browsers do not open ComfyUI by the
+name of the computer.
+
+`PyJWT` is a new requirement of the Manager, and `cryptography` has to be 39 or
+newer. An update with `git pull` installs neither. When one is missing or too
+old while the file exists, the Manager is off for every browser that needs a
+login, and the terminal and a dialog show the line that installs it.
+
+The update from a ComfyUI before v0.3.76 leaves the accounts in the backup of
+the old folder, because every browser could write them there. The login stays
+on with a new file that names no account until the owner writes them again.
+
 ### Saving a setting keeps the comments of `config.ini`
 
 A setting that the Manager saves changes its own line of `config.ini`.

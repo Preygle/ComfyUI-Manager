@@ -11,4 +11,5 @@ uv
 chardet
 packaging
 nh3>=0.3.7
-cryptography
+cryptography>=39
+PyJWT>=2.10.1

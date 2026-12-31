@@ -19,7 +19,7 @@ OPTIONS:
     restore-dependencies
     clear
     reset-login ?[--user-directory <path>]
-    make-cert --out <folder>
+    make-cert --out <folder> ?[--host <host>]...
 ```
 
 ## How To Use?
@@ -159,7 +159,9 @@ GUI에서 install, update를 하거나 snapshot을 restore하는 경우 예약�
 * 새 reset token을 화면에 표시하지 않고 두 번 입력받아 `config.ini`의 `login_reset_token`에 기록합니다. 비밀번호 자체는 그 다음에 브라우저에서 설정합니다.
 * `login_session = always`로 로그인을 켭니다. `login_session`이 이미 `always` 또는 `non-loopback`이면 그대로 둡니다.
 * `--user-directory`는 ComfyUI를 `--user-directory` 또는 `--base-directory` 옵션으로 실행한 경우의 user 디렉토리입니다.
+* `config.ini`와 같은 폴더에 `allowed_comfy_accounts.list`가 있으면 비밀번호를 사용하지 않으므로 아무것도 기록하지 않습니다.
 
-`make-cert --out <folder>`
+`make-cert --out <folder> ?[--host <host>]...`
 
 * ComfyUI의 `--tls-keyfile`, `--tls-certfile`에 사용할 자체 서명 인증서 `key.pem`과 `cert.pem`을 만듭니다. 로그인은 HTTPS에서만 동작합니다. 이미 있는 파일은 덮어쓰지 않습니다.
+* 인증서에는 `localhost`, 컴퓨터 이름, `127.0.0.1`, `::1`이 들어갑니다. `--host`는 브라우저에서 ComfyUI를 열 때 사용하는 다른 이름이나 IP 주소를 추가하며, 여러 번 지정할 수 있습니다. Comfy 계정 로그인은 인증서에 들어 있는 주소에서만 동작합니다.
