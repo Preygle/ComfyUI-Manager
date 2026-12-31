@@ -755,9 +755,24 @@ def execute_startup_script():
 
         return custom_nodelist_cache
 
+    def is_allowed_delete_path(path):
+        if path in get_custom_node_paths():
+            return True
+        if os.path.islink(path):
+            return False
+        parent, name = os.path.split(os.path.normpath(path))
+        if name in ('', '.', '..'):
+            return False
+        real_parent = os.path.normcase(os.path.realpath(parent))
+        for base in folder_paths.get_folder_paths('custom_nodes'):
+            trash_dir = os.path.normcase(os.path.realpath(os.path.join(base, '.disabled', '.trash')))
+            if real_parent == trash_dir:
+                return True
+        return False
+
     def execute_lazy_delete(path):
         # Validate to prevent arbitrary paths from being deleted
-        if path not in get_custom_node_paths():
+        if not is_allowed_delete_path(path):
             logging.error(f"## ComfyUI-Manager: The scheduled '{path}' is not a nodepack path, so the deletion has been canceled.")
             return
 

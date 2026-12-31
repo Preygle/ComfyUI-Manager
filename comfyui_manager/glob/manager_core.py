@@ -1218,27 +1218,40 @@ class UnifiedManager:
                 return ManagedResult('skip')
 
         # remove from actives
+        deferred = []
         ver_and_path = self.active_nodes.get(node_id)
 
         if ver_and_path is not None and os.path.exists(ver_and_path[1]):
-            try_rmtree(node_id, ver_and_path[1])
-            result.items.append(ver_and_path)
-            del self.active_nodes[node_id]
+            if try_rmtree(node_id, ver_and_path[1]):
+                result.items.append(ver_and_path)
+                del self.active_nodes[node_id]
+            else:
+                deferred.append(ver_and_path[1])
 
         # remove from nightly inactives
         fullpath = self.nightly_inactive_nodes.get(node_id)
         if fullpath is not None and os.path.exists(fullpath):
-            try_rmtree(node_id, fullpath)
-            result.items.append(('nightly', fullpath))
-            del self.nightly_inactive_nodes[node_id]
+            if try_rmtree(node_id, fullpath):
+                result.items.append(('nightly', fullpath))
+                del self.nightly_inactive_nodes[node_id]
+            else:
+                deferred.append(fullpath)
 
         # remove from cnr inactives
         ver_map = self.cnr_inactive_nodes.get(node_id)
         if ver_map is not None:
-            for key, fullpath in ver_map.items():
-                try_rmtree(node_id, fullpath)
-                result.items.append((key, fullpath))
-            del self.cnr_inactive_nodes[node_id]
+            for key, fullpath in list(ver_map.items()):
+                if try_rmtree(node_id, fullpath):
+                    result.items.append((key, fullpath))
+                    del ver_map[key]
+                else:
+                    deferred.append(fullpath)
+            if not ver_map:
+                del self.cnr_inactive_nodes[node_id]
+
+        if deferred:
+            paths = ', '.join(deferred)
+            return result.fail(f"Failed to remove '{node_id}'; deletion scheduled for restart: {paths}")
 
         if len(result.items) == 0 and self.has_no_valid_installation(node_id):
             for installation in self.invalid_installations_of(node_id):
@@ -2197,34 +2210,37 @@ def reserve_script(repo_path, install_cmds):
 
 
 def try_rmtree(title, fullpath):
+    """Remove fullpath or move it aside; return False if left for restart deletion."""
     # Tier 1: retry with delay for transient Windows file locks
     for attempt in range(3):
         try:
             manager_util.force_rmtree(fullpath)
-            return
+            return True
         except OSError:
             if attempt < 2:
                 time.sleep(1)
 
     # Tier 2: rename into .disabled/.trash/ so scanner ignores it
-    trash_dir = os.path.join(os.path.dirname(fullpath), '.disabled', '.trash')
-    os.makedirs(trash_dir, exist_ok=True)
-    trash = os.path.join(trash_dir, os.path.basename(fullpath) + f'_{uuid.uuid4().hex[:8]}')
+    parent = os.path.dirname(os.path.normpath(fullpath))
+    trash_dir = os.path.join(parent, '.trash') if os.path.basename(parent) == '.disabled' else os.path.join(parent, '.disabled', '.trash')
+    trash = os.path.join(trash_dir, os.path.basename(os.path.normpath(fullpath)) + f'_{uuid.uuid4().hex[:8]}')
     try:
+        os.makedirs(trash_dir, exist_ok=True)
         os.rename(fullpath, trash)
         shutil.rmtree(trash, ignore_errors=True)
         if not os.path.exists(trash):
-            return
+            return True
         # Rename succeeded but delete failed — schedule trash path for lazy delete
         logging.warning(f"[ComfyUI-Manager] Renamed '{fullpath}' to '{trash}' but could not delete; scheduled for restart.")
         reserve_script(title, ["#LAZY-DELETE-NODEPACK", trash])
-        return
+        return True
     except OSError:
         pass
 
     # Tier 3: lazy delete on restart (ComfyUI GUI fallback)
     logging.warning(f"[ComfyUI-Manager] An error occurred while deleting '{fullpath}', so it has been scheduled for deletion upon restart.")
     reserve_script(title, ["#LAZY-DELETE-NODEPACK", fullpath])
+    return False
 
 
 def is_lazy_install():
