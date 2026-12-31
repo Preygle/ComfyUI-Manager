@@ -152,3 +152,22 @@ def test_a_file_that_is_there_is_not_replaced(make, tmp_path, name, cm_cli):  # 
     assert make(tmp_path) == 1
     assert {path.name: path.read_text() for path in tmp_path.glob('*.pem')} == {name: 'mine'}
     assert 'Nothing was changed.' in cm_cli.said()[0]
+
+
+def test_the_certificate_names_the_hosts_that_are_given_besides_its_own(cm_cli, tmp_path):  # noqa: F811
+    cm_cli('make_certificate', make_cert=self_signed_cert.make_cert, DAYS=self_signed_cert.DAYS)['make_certificate'](out=str(tmp_path), host=['192.168.1.10', 'Studio.example.com', 'fd00::a'])
+
+    names = x509.load_pem_x509_certificate((tmp_path / 'cert.pem').read_bytes()).extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    assert {'localhost', 'studio.example.com'} <= set(names.get_values_for_type(x509.DNSName))
+    assert sorted(map(str, names.get_values_for_type(x509.IPAddress))) == ['127.0.0.1', '192.168.1.10', '::1', 'fd00::a']
+
+
+@pytest.mark.parametrize('host', ['https://192.168.1.10', '192.168.1.10:8188', 'studio:8188', '[::1]', 'my pc', '*.example.com', 'caf\u00e9', '', 'studio..lan', '256.1.1.1'])
+def test_a_host_that_no_browser_opens_makes_no_certificate(cm_cli, tmp_path, host):  # noqa: F811
+    make = cm_cli('make_certificate', make_cert=self_signed_cert.make_cert, DAYS=self_signed_cert.DAYS)['make_certificate']
+    with pytest.raises(typer.Exit) as ended:
+        make(out=str(tmp_path / 'new'), host=['studio', host])
+
+    assert ended.value.exit_code == 1
+    assert not (tmp_path / 'new').exists()
+    assert cm_cli.said()[0].startswith(f'The certificate was not made, because of --host: {host!r} is neither an IP address nor a name of ')

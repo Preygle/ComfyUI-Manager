@@ -1605,6 +1605,12 @@ def reset_login(
     if user_directory is not None:
         context.update_user_directory(user_directory)
 
+    path = context.manager_config_path
+    accounts_path = os.path.join(os.path.dirname(path), manager_login.ACCOUNTS_FILE)
+    if manager_login.read_allowed_accounts(accounts_path) is not manager_login.NoList.ABSENT:
+        print(f"The password is not used while {manager_login.ACCOUNTS_FILE} exists. Nothing was changed: {accounts_path}", style="bold red")
+        raise typer.Exit(code=1)
+
     try:
         with warnings.catch_warnings():
             # getpass only warns when it cannot hide what is typed
@@ -1622,7 +1628,6 @@ def reset_login(
         print(f"A reset token has {manager_login.TOKEN_MIN} or more letters, digits and signs of ASCII, with no space at its ends. Nothing was changed.", style="bold red")
         raise typer.Exit(code=1)
 
-    path = context.manager_config_path
     try:
         if not os.path.exists(path):
             glob_core.write_config()
@@ -1650,10 +1655,19 @@ def make_certificate(
                 help="The folder for key.pem and cert.pem"
             ),
         ],
+        host: Annotated[
+            List[str],
+            typer.Option(
+                help="A name or an IP address at which browsers open this ComfyUI, besides localhost and the name of this computer. Can be given more than once"
+            ),
+        ] = [],
 ):
     out = os.path.abspath(out)
     try:
-        make_cert(out)
+        make_cert(out, host)
+    except ValueError as e:
+        print(f"The certificate was not made, because of --host: {e}. Nothing was changed.", style="bold red")
+        raise typer.Exit(code=1)
     except FileExistsError as e:
         print(f"There is a file already: {e}. Nothing was changed. Take it away, or give another folder with --out.", style="bold red")
         raise typer.Exit(code=1)
